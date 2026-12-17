@@ -1,0 +1,1 @@
+{"description":"Divisor de Contas — divisão de conta de rolê (igual, por item ou peso) com acerto de quem paga quem, sem anúncios. © Victor Ryan Severino de Morais. Todos os direitos reservados.","engines":{"node":">=18"},"name":"divisor-de-contas-standalone","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.0.0"}

@@ -1,0 +1,12 @@
+# Render Blueprint — Divisor de Contas (Node, plano Free).
+# Dorme após ~15 min sem uso; acorda em ~30-60s.
+# ATENÇÃO: os rolês ficam num arquivo JSON local (data/) e o disco do
+# Render Free é efêmero — restart/deploy pode zerar os dados.
+services:
+  - type: web
+    name: divisor-de-contas
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
