@@ -240,6 +240,109 @@ const actions = {
     state.payments = state.payments.filter((p) => p.id !== id);
     return { ok: true };
   },
+
+  // Repete um rolê com as mesmas pessoas e itens, acertos e adiantados zerados.
+  duplicateBill(args) {
+    const bill = findBill(reqId(args.id));
+    const copy = {
+      id: ++state.seq.bill,
+      title: bill.title,
+      mode: bill.mode,
+      tipPercent: bill.tipPercent,
+      createdAt: new Date().toISOString(),
+    };
+    state.bills.push(copy);
+    const personMap = new Map();
+    for (const person of state.people.filter((p) => p.billId === bill.id)) {
+      const row = {
+        id: ++state.seq.person,
+        billId: copy.id,
+        name: person.name,
+        weight: person.weight,
+        paidCents: 0,
+      };
+      state.people.push(row);
+      personMap.set(person.id, row.id);
+    }
+    for (const item of state.items.filter((i) => i.billId === bill.id)) {
+      state.items.push({
+        id: ++state.seq.item,
+        billId: copy.id,
+        name: item.name,
+        priceCents: item.priceCents,
+        qty: item.qty,
+        payerId: null,
+        shareIds: item.shareIds.map((id) => personMap.get(id)).filter((id) => id != null),
+      });
+    }
+    return { id: copy.id };
+  },
+
+  // Importa rolês de uma cópia exportada, sempre como rolês novos (nada é apagado).
+  importBills(args) {
+    if (!Array.isArray(args.bills) || args.bills.length < 1 || args.bills.length > 200) {
+      fail("Cópia inválida.");
+    }
+    let count = 0;
+    for (const bill of args.bills) {
+      if (!bill || typeof bill !== "object") fail("Cópia inválida.");
+      if (!MODES.includes(bill.mode)) fail("Modo de divisão inválido.");
+      const copy = {
+        id: ++state.seq.bill,
+        title: reqText(bill.title, 80, "Dá um nome pro rolê."),
+        mode: bill.mode,
+        tipPercent: reqNum(bill.tipPercent, 0, 100, "Taxa de serviço inválida."),
+        createdAt: new Date().toISOString(),
+      };
+      state.bills.push(copy);
+      const people = Array.isArray(bill.people) ? bill.people : [];
+      const items = Array.isArray(bill.items) ? bill.items : [];
+      const payments = Array.isArray(bill.payments) ? bill.payments : [];
+      if (people.length > 200 || items.length > 1000 || payments.length > 1000) {
+        fail("Cópia grande demais.");
+      }
+      const personMap = new Map();
+      for (const person of people) {
+        const row = {
+          id: ++state.seq.person,
+          billId: copy.id,
+          name: reqText(person?.name, 60, "Coloca o nome da pessoa."),
+          weight: reqNum(person?.weight, 0, 100, "Peso inválido."),
+          paidCents: reqInt(person?.paidCents, 0, 100_000_000, "Valor adiantado inválido."),
+        };
+        state.people.push(row);
+        if (Number.isInteger(person?.key)) personMap.set(person.key, row.id);
+      }
+      for (const item of items) {
+        state.items.push({
+          id: ++state.seq.item,
+          billId: copy.id,
+          name: reqText(item?.name, 80, "Coloca o nome do item."),
+          priceCents: reqInt(item?.priceCents, 0, 100_000_000, "Preço inválido."),
+          qty: reqInt(item?.qty, 1, 999, "Quantidade inválida."),
+          payerId: item?.payerKey != null ? (personMap.get(item.payerKey) ?? null) : null,
+          shareIds: [...new Set(Array.isArray(item?.shareKeys) ? item.shareKeys : [])]
+            .map((key) => personMap.get(key))
+            .filter((id) => id != null),
+        });
+      }
+      for (const payment of payments) {
+        const fromId = personMap.get(payment?.fromKey);
+        const toId = personMap.get(payment?.toKey);
+        if (fromId == null || toId == null || fromId === toId) continue;
+        state.payments.push({
+          id: ++state.seq.payment,
+          billId: copy.id,
+          fromId,
+          toId,
+          amountCents: reqInt(payment?.amountCents, 1, 100_000_000, "Valor do acerto inválido."),
+          createdAt: new Date().toISOString(),
+        });
+      }
+      count += 1;
+    }
+    return { count };
+  },
 };
 
 // ---------- HTTP ----------
